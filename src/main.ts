@@ -1,6 +1,6 @@
 import {
     App, MarkdownPostProcessorContext, MarkdownRenderChild, Menu, Notice, Plugin,
-    PluginSettingTab, Setting
+    PluginSettingTab, Setting, SettingDefinitionControl
 } from 'obsidian';
 import { render, toSvg, clearCache, RenderOptions, SKIN_NAMES } from './renderer';
 
@@ -9,8 +9,10 @@ interface WaveDromSettings {
     transparent: boolean;
     fitWidth: boolean;
     invertInDark: boolean;
-    align: 'left' | 'center';
+    align: string;
 }
+
+type SettingKey = keyof WaveDromSettings;
 
 const DEFAULT_SETTINGS: WaveDromSettings = {
     skin: 'auto',
@@ -69,12 +71,14 @@ class Diagram extends MarkdownRenderChild {
         evt.preventDefault();
         const menu = new Menu();
         menu.addItem(item => item.setTitle('Copy diagram as SVG').setIcon('code')
-            .onClick(() => copy(() => navigator.clipboard.writeText(serialize(svg)))));
+            .onClick(() => { void copy(() => navigator.clipboard.writeText(serialize(svg))); }));
         menu.addItem(item => item.setTitle('Copy diagram as PNG').setIcon('image')
-            .onClick(() => copy(async () => {
-                const blob = await toPng(svg);
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-            })));
+            .onClick(() => {
+                void copy(async () => {
+                    const blob = await toPng(svg);
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                });
+            }));
         menu.showAtMouseEvent(evt);
     }
 }
@@ -85,7 +89,8 @@ export default class WaveDromPlugin extends Plugin {
     diagrams = new Set<Diagram>();
 
     async onload(): Promise<void> {
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+        const stored = (await this.loadData()) as Partial<WaveDromSettings> | null;
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, stored);
         this.updateRenderOptions();
 
         this.registerMarkdownCodeBlockProcessor('wavedrom',
@@ -146,7 +151,7 @@ function toPng(svg: SVGSVGElement, scale = 2): Promise<Blob> {
         const height = svg.height.baseVal.value;
         const img = new Image();
         img.onload = () => {
-            const canvas = svg.ownerDocument.createElement('canvas');
+            const canvas = createEl('canvas');
             canvas.width = Math.ceil(width * scale);
             canvas.height = Math.ceil(height * scale);
             const ctx = canvas.getContext('2d');
@@ -170,48 +175,75 @@ class WaveDromSettingTab extends PluginSettingTab {
         super(app, plugin);
     }
 
+    getSettingDefinitions(): SettingDefinitionControl<SettingKey>[] {
+        const skins: Record<string, string> = { auto: 'Auto (follow theme)' };
+        SKIN_NAMES.forEach(name => { skins[name] = name; });
+
+        return [
+            {
+                name: 'Default skin',
+                desc: 'Skin for timing diagrams that do not set config.skin. '
+                    + '"Auto" uses "default" in light themes and "dark" in dark themes.',
+                control: { type: 'dropdown', key: 'skin', options: skins }
+            },
+            {
+                name: 'Transparent background',
+                desc: 'Remove the solid background of timing diagrams.',
+                control: { type: 'toggle', key: 'transparent' }
+            },
+            {
+                name: 'Fit to note width',
+                desc: 'Shrink wide diagrams to the note width instead of scrolling horizontally.',
+                control: { type: 'toggle', key: 'fitWidth' }
+            },
+            {
+                name: 'Invert register and logic diagrams in dark themes',
+                desc: 'Register and logic diagrams have no dark skin. '
+                    + 'Invert their colors when a dark theme is active.',
+                control: { type: 'toggle', key: 'invertInDark' }
+            },
+            {
+                name: 'Alignment',
+                control: { type: 'dropdown', key: 'align', options: { center: 'Center', left: 'Left' } }
+            }
+        ];
+    }
+
+    getControlValue(key: string): unknown {
+        return this.plugin.settings[key as SettingKey];
+    }
+
+    async setControlValue(key: string, value: unknown): Promise<void> {
+        const settings = this.plugin.settings;
+        if (key === 'skin' || key === 'align') {
+            if (typeof value === 'string') { settings[key] = value; }
+        } else if (key === 'transparent' || key === 'fitWidth' || key === 'invertInDark') {
+            if (typeof value === 'boolean') { settings[key] = value; }
+        }
+        await this.plugin.saveSettings();
+    }
+
     display(): void {
-        const { containerEl, plugin } = this;
-        const s = plugin.settings;
+        const { containerEl } = this;
         containerEl.empty();
 
-        const toggle = (name: string, desc: string, key: 'transparent' | 'fitWidth' | 'invertInDark') =>
-            new Setting(containerEl).setName(name).setDesc(desc)
-                .addToggle(t => t.setValue(s[key]).onChange(async v => {
-                    s[key] = v;
-                    await plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('Default skin')
-            .setDesc('Skin for timing diagrams that do not set config.skin. '
-                + '"Auto" uses "default" in light themes and "dark" in dark themes.')
-            .addDropdown(d => {
-                d.addOption('auto', 'Auto (follow theme)');
-                SKIN_NAMES.forEach(n => d.addOption(n, n));
-                d.setValue(s.skin).onChange(async v => {
-                    s.skin = v;
-                    await plugin.saveSettings();
-                });
-            });
-
-        toggle('Transparent background',
-            'Remove the solid background of timing diagrams.', 'transparent');
-        toggle('Fit to note width',
-            'Shrink wide diagrams to the note width instead of scrolling horizontally.', 'fitWidth');
-        toggle('Invert register and logic diagrams in dark themes',
-            'Register and logic diagrams have no dark skin. Invert their colors when a dark theme is active.',
-            'invertInDark');
-
-        new Setting(containerEl)
-            .setName('Alignment')
-            .addDropdown(d => d
-                .addOption('center', 'Center')
-                .addOption('left', 'Left')
-                .setValue(s.align)
-                .onChange(async v => {
-                    s.align = v as WaveDromSettings['align'];
-                    await plugin.saveSettings();
-                }));
+        for (const def of this.getSettingDefinitions()) {
+            const setting = new Setting(containerEl).setName(def.name);
+            if (def.desc !== undefined) {
+                setting.setDesc(def.desc);
+            }
+            const control = def.control;
+            const save = (value: unknown): void => { void this.setControlValue(control.key, value); };
+            if (control.type === 'toggle') {
+                setting.addToggle(toggle => toggle
+                    .setValue(this.getControlValue(control.key) === true)
+                    .onChange(save));
+            } else if (control.type === 'dropdown') {
+                setting.addDropdown(dropdown => dropdown
+                    .addOptions(control.options)
+                    .setValue(String(this.getControlValue(control.key)))
+                    .onChange(save));
+            }
+        }
     }
 }

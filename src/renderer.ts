@@ -8,11 +8,12 @@ import skinNarrowerer from 'wavedrom/skins/narrowerer.js';
 import skinLowkey from 'wavedrom/skins/lowkey.js';
 import skinDark from 'wavedrom/skins/dark.js';
 
-type Onml = any[];
+type Onml = unknown[];
+type Attrs = Record<string, unknown>;
 
-const RAW_SKINS: Record<string, Onml> = Object.assign(
-    {}, skinDefault, skinNarrow, skinNarrower, skinNarrowerer, skinLowkey, skinDark
-);
+const RAW_SKINS: Record<string, Onml> = {
+    ...skinDefault, ...skinNarrow, ...skinNarrower, ...skinNarrowerer, ...skinLowkey, ...skinDark
+};
 
 export const SKIN_NAMES = Object.keys(RAW_SKINS);
 
@@ -52,13 +53,18 @@ function scopeCss(css: string, scope: string): string {
     return res;
 }
 
-const isAttrs = (o: unknown): o is Record<string, any> =>
+const isAttrs = (o: unknown): o is Attrs =>
     o !== null && typeof o === 'object' && !Array.isArray(o);
+
+const isNode = (o: unknown): o is Onml => Array.isArray(o);
+
+const asText = (o: unknown): string =>
+    typeof o === 'string' ? o : typeof o === 'number' ? String(o) : '';
 
 function collectRefs(node: Onml, refs: Set<string>): void {
     for (let i = 1; i < node.length; i++) {
         const e = node[i];
-        if (Array.isArray(e)) {
+        if (isNode(e)) {
             collectRefs(e, refs);
         } else if (i === 1 && isAttrs(e)) {
             for (const key in e) {
@@ -80,19 +86,19 @@ function rewrite(node: Onml, refs: Set<string> | null, scope: string): void {
     const isStyle = node[0] === 'style';
     for (let i = 1; i < node.length; i++) {
         const e = node[i];
-        if (Array.isArray(e)) {
+        if (isNode(e)) {
             rewrite(e, refs, scope);
         } else if (i === 1 && isAttrs(e)) {
             for (const key in e) {
                 const val = e[key];
                 if (key === 'id') {
-                    if (refs === null || refs.has(String(val))) {
-                        e.id = ID + val;
+                    if (refs === null || refs.has(asText(val))) {
+                        e.id = ID + asText(val);
                     } else {
                         delete e.id;
                     }
                 } else if (key === 'class') {
-                    e.class = (Array.isArray(val) ? val.join(' ') : val) + ' ' + scope;
+                    e.class = (isNode(val) ? val.join(' ') : asText(val)) + ' ' + scope;
                 } else if (typeof val === 'string') {
                     if (key === 'xlink:href' || key === 'href') {
                         if (val.charCodeAt(0) === 35) { e[key] = '#' + ID + val.slice(1); }
@@ -122,19 +128,20 @@ function getPack(name: string): SkinPack {
         const skin = RAW_SKINS[name];
         const scope = 'wavedrom-skin-' + name;
         const defs = new Map<string, string>();
-        const src = skin[3];
+        const style = skin[2];
+        const src = isNode(skin[3]) ? skin[3] : [];
         for (let i = 1; i < src.length; i++) {
             const def = src[i];
-            if (!Array.isArray(def) || !isAttrs(def[1]) || def[1].id === undefined) { continue; }
-            const id = String(def[1].id);
-            const copy = JSON.parse(JSON.stringify(def));
+            if (!isNode(def) || !isAttrs(def[1]) || def[1].id === undefined) { continue; }
+            const id = asText(def[1].id);
+            const copy = JSON.parse(JSON.stringify(def)) as Onml;
             rewrite(copy, null, scope);
             defs.set(id, stringify(copy));
         }
         pack = {
             stub: [skin[0], skin[1], ['style', STYLE_SLOT], ['defs', src[1]], ['g']],
             scope,
-            css: scopeCss(skin[2][2], scope),
+            css: scopeCss(isNode(style) ? asText(style[2]) : '', scope),
             defs
         };
         packs.set(name, pack);
@@ -142,11 +149,11 @@ function getPack(name: string): SkinPack {
     return pack;
 }
 
-function parse(text: string): any {
+function parse(text: string): unknown {
     try {
-        return JSON.parse(text);
-    } catch (_e) {
-        return JSON5.parse(text);
+        return JSON.parse(text) as unknown;
+    } catch {
+        return JSON5.parse<unknown>(text);
     }
 }
 
@@ -160,7 +167,7 @@ function renderUncached(text: string, opts: RenderOptions): RenderResult {
         return fail('Empty WaveDrom block');
     }
 
-    let source: any;
+    let source: unknown;
     try {
         source = parse(text);
     } catch (e) {
@@ -186,19 +193,21 @@ function renderUncached(text: string, opts: RenderOptions): RenderResult {
             waveSkin = { [skinName]: getPack(skinName).stub };
         }
 
-        const tree: Onml = renderAny(0, source, waveSkin, false, false);
-        if (tree[0] !== 'svg') {
+        const tree = renderAny(0, source, waveSkin, false, false);
+        const root = tree[1];
+        if (tree[0] !== 'svg' || !isAttrs(root)) {
             return fail('WaveDrom produced no diagram');
         }
 
         const scope = 'wavedrom-skin-' + (kind === 'signal' ? skinName : kind);
-        tree[1].class = 'WaveDrom wavedrom-' + kind;
+        root.class = 'WaveDrom wavedrom-' + kind;
 
         if (kind === 'signal') {
             tree[3] = ['defs', DEFS_SLOT];
             if (opts.transparent) {
-                const bg = tree[tree.length - 1][2];
-                if (Array.isArray(bg) && bg[0] === 'rect' && isAttrs(bg[1])) {
+                const body = tree[tree.length - 1];
+                const bg = isNode(body) ? body[2] : undefined;
+                if (isNode(bg) && bg[0] === 'rect' && isAttrs(bg[1])) {
                     bg[1].style = 'stroke:none;fill:none';
                 }
             }
@@ -208,7 +217,7 @@ function renderUncached(text: string, opts: RenderOptions): RenderResult {
         collectRefs(tree, refs);
         rewrite(tree, refs, scope);
 
-        let svg: string = stringify(tree);
+        let svg = stringify(tree);
         if (kind === 'signal') {
             const pack = getPack(skinName);
             let defs = '';

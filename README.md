@@ -107,6 +107,7 @@ Download `main.js`, `manifest.json` and `styles.css` from the
 ```sh
 npm install
 npm run build
+npm run lint
 npm test
 ```
 
@@ -116,7 +117,8 @@ Run the **Release** workflow from the Actions tab, or push a tag that matches th
 ## Privacy
 
 The plugin works offline. It makes no network requests, collects no data and only reads the code blocks
-it renders.
+it renders. It writes to the system clipboard only when you choose **Copy diagram as SVG** or
+**Copy diagram as PNG** from a diagram's context menu, and it never reads the clipboard.
 
 ## License
 
