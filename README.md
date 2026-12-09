@@ -113,8 +113,15 @@ npm test
 Run the **Release** workflow from the Actions tab, or push a tag that matches the version in `manifest.json`
 (for example `1.0.0`), to create a GitHub release with the plugin files.
 
+## Privacy
+
+The plugin works offline. It makes no network requests, collects no data and only reads the code blocks
+it renders.
+
 ## License
 
-MIT. Bundles [WaveDrom](https://github.com/wavedrom/wavedrom), [logidrom](https://github.com/wavedrom/logidrom),
-[bit-field](https://github.com/wavedrom/bitfield), [onml](https://github.com/drom/onml) and
-[JSON5](https://github.com/json5/json5), all MIT licensed.
+MIT. The bundle includes [WaveDrom](https://github.com/wavedrom/wavedrom),
+[logidrom](https://github.com/drom/logidrom), [bit-field](https://github.com/wavedrom/bitfield),
+[onml](https://github.com/drom/onml), [tspan](https://github.com/drom/tspan) and
+[JSON5](https://github.com/json5/json5), all MIT licensed. Their license texts are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
