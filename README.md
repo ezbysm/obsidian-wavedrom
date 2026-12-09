@@ -108,8 +108,8 @@ npm run build
 npm test
 ```
 
-Pushing a tag that matches the version in `manifest.json` (for example `1.0.0`) creates a GitHub release
-with the plugin files.
+Run the **Release** workflow from the Actions tab, or push a tag that matches the version in `manifest.json`
+(for example `1.0.0`), to create a GitHub release with the plugin files.
 
 ## License
 
