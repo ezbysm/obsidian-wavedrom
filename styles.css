@@ -4,18 +4,17 @@
     line-height: 0;
 }
 
-.wavedrom-diagram.wd-left {
+.wavedrom-diagram.wavedrom-left {
     text-align: left;
 }
 
-.wavedrom-diagram.wd-fit > svg {
+.wavedrom-diagram.wavedrom-fit > svg {
     max-width: 100%;
     height: auto;
 }
 
-/* reg / assign diagrams ship without a dark skin */
-.theme-dark .wavedrom-diagram.wd-invert > svg.wd-reg,
-.theme-dark .wavedrom-diagram.wd-invert > svg.wd-assign {
+.theme-dark .wavedrom-diagram.wavedrom-invert > svg.wavedrom-reg,
+.theme-dark .wavedrom-diagram.wavedrom-invert > svg.wavedrom-assign {
     filter: invert(1) hue-rotate(180deg);
 }
 

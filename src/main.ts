@@ -5,7 +5,6 @@ import {
 import { render, toSvg, clearCache, RenderOptions, SKIN_NAMES } from './renderer';
 
 interface WaveDromSettings {
-    /** 'auto' follows the Obsidian theme, otherwise a WaveDrom skin name. */
     skin: string;
     transparent: boolean;
     fitWidth: boolean;
@@ -21,7 +20,13 @@ const DEFAULT_SETTINGS: WaveDromSettings = {
     align: 'center'
 };
 
-const isDark = () => document.body.classList.contains('theme-dark');
+const isDark = (): boolean => activeDocument.body.classList.contains('theme-dark');
+
+function parseSvg(markup: string, doc: Document): Element | null {
+    const parsed = new DOMParser().parseFromString(markup, 'text/html');
+    const svg = parsed.body.firstElementChild;
+    return svg === null ? null : doc.adoptNode(svg);
+}
 
 class Diagram extends MarkdownRenderChild {
     constructor(private plugin: WaveDromPlugin, el: HTMLElement, private source: string) {
@@ -30,6 +35,7 @@ class Diagram extends MarkdownRenderChild {
 
     onload(): void {
         this.plugin.diagrams.add(this);
+        this.registerDomEvent(this.containerEl, 'contextmenu', evt => this.showMenu(evt));
     }
 
     onunload(): void {
@@ -41,25 +47,40 @@ class Diagram extends MarkdownRenderChild {
         const s = plugin.settings;
         const res = render(this.source, plugin.renderOptions);
 
-        el.className = 'wavedrom-diagram'
-            + (s.fitWidth ? ' wd-fit' : '')
-            + (s.invertInDark ? ' wd-invert' : '')
-            + (s.align === 'left' ? ' wd-left' : '');
+        el.addClass('wavedrom-diagram');
+        el.toggleClass('wavedrom-fit', s.fitWidth);
+        el.toggleClass('wavedrom-invert', s.invertInDark);
+        el.toggleClass('wavedrom-left', s.align === 'left');
+        el.empty();
 
         if (res.error !== null) {
-            const pre = el.ownerDocument.createElement('pre');
-            pre.className = 'wavedrom-error';
-            pre.textContent = res.error;
-            el.replaceChildren(pre);
+            el.createEl('pre', { cls: 'wavedrom-error', text: res.error });
             return;
         }
-        // Markup comes from the WaveDrom engine, which sanitizes its output.
-        el.replaceChildren(el.ownerDocument.createRange().createContextualFragment(toSvg(res)));
+        const svg = parseSvg(toSvg(res), el.ownerDocument);
+        if (svg !== null) {
+            el.appendChild(svg);
+        }
+    }
+
+    private showMenu(evt: MouseEvent): void {
+        const svg = this.containerEl.querySelector('svg');
+        if (svg === null) { return; }
+        evt.preventDefault();
+        const menu = new Menu();
+        menu.addItem(item => item.setTitle('Copy diagram as SVG').setIcon('code')
+            .onClick(() => copy(() => navigator.clipboard.writeText(serialize(svg)))));
+        menu.addItem(item => item.setTitle('Copy diagram as PNG').setIcon('image')
+            .onClick(() => copy(async () => {
+                const blob = await toPng(svg);
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            })));
+        menu.showAtMouseEvent(evt);
     }
 }
 
 export default class WaveDromPlugin extends Plugin {
-    settings: WaveDromSettings = DEFAULT_SETTINGS;
+    settings: WaveDromSettings = Object.assign({}, DEFAULT_SETTINGS);
     renderOptions: RenderOptions = { skin: 'default', transparent: false };
     diagrams = new Set<Diagram>();
 
@@ -72,10 +93,8 @@ export default class WaveDromPlugin extends Plugin {
                 const diagram = new Diagram(this, el, source);
                 diagram.draw();
                 ctx.addChild(diagram);
-                el.addEventListener('contextmenu', evt => this.showMenu(evt, el));
             });
 
-        // 'auto' skin follows light/dark theme switches
         this.registerEvent(this.app.workspace.on('css-change', () => {
             if (this.updateRenderOptions()) {
                 this.redrawAll();
@@ -89,7 +108,6 @@ export default class WaveDromPlugin extends Plugin {
         clearCache();
     }
 
-    /** @returns true when the options changed */
     updateRenderOptions(): boolean {
         const s = this.settings;
         const skin = s.skin === 'auto' ? (isDark() ? 'dark' : 'default') : s.skin;
@@ -107,29 +125,14 @@ export default class WaveDromPlugin extends Plugin {
         this.updateRenderOptions();
         this.redrawAll();
     }
-
-    private showMenu(evt: MouseEvent, el: HTMLElement): void {
-        const svg = el.querySelector('svg');
-        if (svg === null) { return; }
-        evt.preventDefault();
-        const menu = new Menu();
-        menu.addItem(item => item.setTitle('Copy diagram as SVG').setIcon('code')
-            .onClick(() => copy(() => navigator.clipboard.writeText(serialize(svg)))));
-        menu.addItem(item => item.setTitle('Copy diagram as PNG').setIcon('image')
-            .onClick(() => copy(async () => {
-                const blob = await toPng(svg);
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-            })));
-        menu.showAtMouseEvent(evt);
-    }
 }
 
 async function copy(action: () => Promise<void>): Promise<void> {
     try {
         await action();
-        new Notice('WaveDrom diagram copied');
+        new Notice('Diagram copied');
     } catch (e) {
-        new Notice('WaveDrom copy failed: ' + (e as Error).message);
+        new Notice('Could not copy diagram: ' + (e instanceof Error ? e.message : String(e)));
     }
 }
 
@@ -143,13 +146,19 @@ function toPng(svg: SVGSVGElement, scale = 2): Promise<Blob> {
         const height = svg.height.baseVal.value;
         const img = new Image();
         img.onload = () => {
-            const canvas = document.createElement('canvas');
+            const canvas = svg.ownerDocument.createElement('canvas');
             canvas.width = Math.ceil(width * scale);
             canvas.height = Math.ceil(height * scale);
             const ctx = canvas.getContext('2d');
-            if (ctx === null) { reject(new Error('no canvas')); return; }
+            if (ctx === null) {
+                reject(new Error('Canvas is not available'));
+                return;
+            }
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png');
+            canvas.toBlob(
+                blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed')),
+                'image/png'
+            );
         };
         img.onerror = () => reject(new Error('SVG could not be rasterized'));
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialize(svg));
@@ -187,11 +196,11 @@ class WaveDromSettingTab extends PluginSettingTab {
             });
 
         toggle('Transparent background',
-            'Drop the solid background of timing diagrams.', 'transparent');
+            'Remove the solid background of timing diagrams.', 'transparent');
         toggle('Fit to note width',
             'Shrink wide diagrams to the note width instead of scrolling horizontally.', 'fitWidth');
         toggle('Invert register and logic diagrams in dark themes',
-            'reg and assign diagrams have no dark skin; invert their colors when a dark theme is active.',
+            'Register and logic diagrams have no dark skin. Invert their colors when a dark theme is active.',
             'invertInDark');
 
         new Setting(containerEl)

@@ -1,7 +1,7 @@
 {
-  "name": "obsidian-wavedrom",
+  "name": "wavedrom-diagrams",
   "version": "1.0.0",
-  "description": "Fast WaveDrom renderer for Obsidian",
+  "description": "Render WaveDrom timing, register and logic diagrams from wavedrom code blocks.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
