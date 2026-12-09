@@ -90,8 +90,8 @@ TypeScript로 공식 엔진을 직접 번들하고 그 앞뒤를 최적화했습
 
 ## 설치
 
-릴리스가 있으면 `main.js`, `manifest.json`, `styles.css`를 볼트의
-`.obsidian/plugins/wavedrom-fast/` 폴더에 넣고 커뮤니티 플러그인에서 활성화합니다.
+저장소에 빌드된 `main.js`가 포함되어 있습니다. GitHub에서 `main.js`, `manifest.json`, `styles.css` 세 파일을 받아
+볼트의 `.obsidian/plugins/wavedrom-fast/` 폴더에 넣고 커뮤니티 플러그인에서 활성화합니다.
 
 직접 빌드:
 
