@@ -1,0 +1,10 @@
+{
+    "id": "wavedrom-fast",
+    "name": "WaveDrom",
+    "version": "1.0.0",
+    "minAppVersion": "1.4.0",
+    "description": "Render WaveDrom timing, register and logic diagrams from wavedrom code blocks, fast.",
+    "author": "ezbysm",
+    "authorUrl": "https://github.com/ezbysm",
+    "isDesktopOnly": false
+}
