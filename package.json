@@ -1,13 +1,12 @@
 {
   "name": "wavedrom-diagrams",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Render WaveDrom timing, register and logic diagrams from wavedrom code blocks.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production",
-    "test": "node test/render.test.mjs",
-    "lint": "eslint ."
+    "test": "node test/render.test.mjs"
   },
   "repository": {
     "type": "git",
@@ -21,19 +20,11 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
-    "eslint-plugin-obsidianmd": "^0.6.0",
     "json5": "^2.2.3",
     "obsidian": "^1.16.0",
     "tslib": "^2.9.1",
-    "typescript": "5.9",
-    "typescript-eslint": "^8.75.0",
+    "typescript": "^7.0.2",
     "wavedrom": "^3.11.1"
   },
-  "private": true,
-  "overrides": {
-    "eslint-plugin-n": {
-      "minimatch": "^11.0.12"
-    }
-  }
+  "private": true
 }

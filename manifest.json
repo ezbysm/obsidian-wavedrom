@@ -1,7 +1,7 @@
 {
     "id": "wavedrom-diagrams",
     "name": "WaveDrom Diagrams",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minAppVersion": "1.4.0",
     "description": "Render WaveDrom timing, register and logic diagrams from wavedrom code blocks.",
     "author": "ezbysm",
