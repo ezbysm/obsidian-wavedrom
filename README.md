@@ -97,8 +97,10 @@ language to avoid conflicts.
 
 ## Installation
 
-Copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/wavedrom-diagrams/` inside your
-vault, then enable the plugin under **Settings → Community plugins**.
+Download `main.js`, `manifest.json` and `styles.css` from the
+[latest release](https://github.com/ezbysm/obsidian-wavedrom/releases/latest), copy them into
+`.obsidian/plugins/wavedrom-diagrams/` inside your vault, then enable the plugin under
+**Settings → Community plugins**.
 
 ## Development
 
